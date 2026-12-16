@@ -1,5 +1,9 @@
 # Testing
 
+## Update Management regression checks
+
+Run `tests/Run-Tests.ps1 -Filter ExternalLibraries` for patch policy, manifest rollback, user cancellation, isolated project version synchronization and a real conversion when Assimp is bundled on Windows. The suite does not acquire new runtime packages. Check the signed package route separately with explicit consent before a release.
+
 ## Compatibility matrix
 
 | Environment | Result (actual, from the logs) | Run / commit |

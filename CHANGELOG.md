@@ -8,6 +8,9 @@ The current version is the content of the [`VERSION`](VERSION) file. Released ve
 
 ## [Unreleased]
 
+### Added
+- Update Management under FFmpeg Status / Settings. Startup reports available updates without a blocking prompt. Review one bundled patch at a time, ignore a release, inspect local history or prepare a separate project patch. Verified FFmpeg and Assimp replacements roll back automatically on failed activation.
+
 ## [0.3.1] - 2026-10-19
 
 ### Fixed

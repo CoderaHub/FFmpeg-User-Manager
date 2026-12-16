@@ -125,30 +125,30 @@ Set-ExternalLibraryHooks -Reset
 [System.IO.Directory]::Delete($fixture.Base, $true)
 
 $fixture = New-ExternalUpdateFixture -Name 'end-to-end-success'
-$preparedArchive = New-FFmpegUpdateArchive -Base $fixture.Base -Version '10.0.0'
+$preparedArchive = New-FFmpegUpdateArchive -Base $fixture.Base -Version '9.0.3'
 $archiveHash = (Get-FileHash -LiteralPath $preparedArchive -Algorithm SHA256).Hash
-$script:updateMetadataFixture = [pscustomobject]@{ PackageId = 'Gyan.FFmpeg.Shared'; PackageVersion = '10.0.0'; Architecture = 'x64'; InstallerType = 'zip'; InstallerSha256 = $archiveHash; InstallerUrl = 'https://github.com/GyanD/codexffmpeg/releases/download/10.0.0/ffmpeg-10.0.0-shared.zip'; InstallerFileName = 'ffmpeg-10.0.0-shared.zip' }
+$script:updateMetadataFixture = [pscustomobject]@{ PackageId = 'Gyan.FFmpeg.Shared'; PackageVersion = '9.0.3'; Architecture = 'x64'; InstallerType = 'zip'; InstallerSha256 = $archiveHash; InstallerUrl = 'https://github.com/GyanD/codexffmpeg/releases/download/9.0.3/ffmpeg-9.0.3-shared.zip'; InstallerFileName = 'ffmpeg-9.0.3-shared.zip' }
 $script:preparedArchiveFixture = $preparedArchive
 $script:runtimeCheckFixture = $true
 Set-AppRoot $fixture.Base
-Set-ExternalLibraryHooks -PackageMetadata { param($version) return $script:updateMetadataFixture } -Download { param($version, $destination, $metadata) $targetArchive = Join-Path (Join-Path $destination 'Gyan.FFmpeg.Shared_10.0.0') 'FFmpeg (Shared)_10.0.0_X64_portable_en-US.zip'; [void](New-Item -ItemType Directory -Path (Split-Path -Parent $targetArchive) -Force); [System.IO.File]::Copy($script:preparedArchiveFixture, $targetArchive); return [pscustomobject]@{ Path = $targetArchive; ExitCode = 0; Started = $true; TimedOut = $false } } -RuntimeCheck { param($ffmpegPath, $ffprobePath, $version) return [pscustomobject]@{ Ready = [bool]$script:runtimeCheckFixture; Detail = 'mocked complete runtime verification' } }
-$updateResult = Update-BundledFFmpeg -PackageVersion '10.0.0' -Confirmed:$true
+Set-ExternalLibraryHooks -PackageMetadata { param($version) return $script:updateMetadataFixture } -Download { param($version, $destination, $metadata) $targetArchive = Join-Path (Join-Path $destination 'Gyan.FFmpeg.Shared_9.0.3') 'FFmpeg (Shared)_9.0.3_X64_portable_en-US.zip'; [void](New-Item -ItemType Directory -Path (Split-Path -Parent $targetArchive) -Force); [System.IO.File]::Copy($script:preparedArchiveFixture, $targetArchive); return [pscustomobject]@{ Path = $targetArchive; ExitCode = 0; Started = $true; TimedOut = $false } } -RuntimeCheck { param($ffmpegPath, $ffprobePath, $version) return [pscustomobject]@{ Ready = [bool]$script:runtimeCheckFixture; Detail = 'mocked complete runtime verification' } }
+$updateResult = Update-BundledFFmpeg -PackageVersion '9.0.3' -Confirmed:$true
 $updatedManifest = Get-Content -LiteralPath (Join-Path $fixture.ExternalRoot 'manifest.json') -Raw | ConvertFrom-Json
 $updatedFFmpeg = @($updatedManifest.Libraries | Where-Object { $_.Id -eq 'ffmpeg' }) | Select-Object -First 1
-Assert-True 'WinGet package hash, runtime checks and manifest commit succeed as one FFmpeg update' ($updateResult.State -eq 'Updated' -and $updatedFFmpeg.CurrentVersion -eq '10.0.0' -and $updatedFFmpeg.PackageArchiveSha256 -eq $archiveHash.ToUpperInvariant() -and @($updatedFFmpeg.Files).Count -eq 3 -and (Test-Path -LiteralPath (Join-Path (Join-Path $fixture.Active 'LICENSES') 'COPYING.GPLv3')) -and [System.IO.File]::ReadAllText((Join-Path (Join-Path $fixture.Active 'bin') 'ffmpeg.exe')) -eq 'candidate-10.0.0-ffmpeg.exe') ($updateResult | ConvertTo-Json -Compress)
+Assert-True 'WinGet package hash, runtime checks and manifest commit succeed as one FFmpeg update' ($updateResult.State -eq 'Updated' -and $updatedFFmpeg.CurrentVersion -eq '9.0.3' -and $updatedFFmpeg.PackageArchiveSha256 -eq $archiveHash.ToUpperInvariant() -and @($updatedFFmpeg.Files).Count -eq 3 -and (Test-Path -LiteralPath (Join-Path (Join-Path $fixture.Active 'LICENSES') 'COPYING.GPLv3')) -and [System.IO.File]::ReadAllText((Join-Path (Join-Path $fixture.Active 'bin') 'ffmpeg.exe')) -eq 'candidate-9.0.3-ffmpeg.exe') ($updateResult | ConvertTo-Json -Compress)
 Set-ExternalLibraryHooks -Reset
 Set-AppRoot $appRoot
 [System.IO.Directory]::Delete($fixture.Base, $true)
 
 $fixture = New-ExternalUpdateFixture -Name 'candidate-runtime-failure'
-$preparedArchive = New-FFmpegUpdateArchive -Base $fixture.Base -Version '10.0.0'
+$preparedArchive = New-FFmpegUpdateArchive -Base $fixture.Base -Version '9.0.3'
 $archiveHash = (Get-FileHash -LiteralPath $preparedArchive -Algorithm SHA256).Hash
-$script:updateMetadataFixture = [pscustomobject]@{ PackageId = 'Gyan.FFmpeg.Shared'; PackageVersion = '10.0.0'; Architecture = 'x64'; InstallerType = 'zip'; InstallerSha256 = $archiveHash; InstallerUrl = 'https://github.com/GyanD/codexffmpeg/releases/download/10.0.0/ffmpeg-10.0.0-shared.zip'; InstallerFileName = 'ffmpeg-10.0.0-shared.zip' }
+$script:updateMetadataFixture = [pscustomobject]@{ PackageId = 'Gyan.FFmpeg.Shared'; PackageVersion = '9.0.3'; Architecture = 'x64'; InstallerType = 'zip'; InstallerSha256 = $archiveHash; InstallerUrl = 'https://github.com/GyanD/codexffmpeg/releases/download/9.0.3/ffmpeg-9.0.3-shared.zip'; InstallerFileName = 'ffmpeg-9.0.3-shared.zip' }
 $script:preparedArchiveFixture = $preparedArchive
 $script:runtimeCheckFixture = $false
 Set-AppRoot $fixture.Base
 Set-ExternalLibraryHooks -PackageMetadata { param($version) return $script:updateMetadataFixture } -Download { param($version, $destination, $metadata) $targetArchive = Join-Path $destination $metadata.InstallerFileName; [System.IO.File]::Copy($script:preparedArchiveFixture, $targetArchive); return [pscustomobject]@{ Path = $targetArchive; ExitCode = 0; Started = $true; TimedOut = $false } } -RuntimeCheck { param($ffmpegPath, $ffprobePath, $version) return [pscustomobject]@{ Ready = [bool]$script:runtimeCheckFixture; Detail = 'injected capability failure' } }
-$updateFailure = Update-BundledFFmpeg -PackageVersion '10.0.0' -Confirmed:$true
+$updateFailure = Update-BundledFFmpeg -PackageVersion '9.0.3' -Confirmed:$true
 $unchangedUpdateManifest = Get-Content -LiteralPath (Join-Path $fixture.ExternalRoot 'manifest.json') -Raw | ConvertFrom-Json
 Assert-True 'candidate runtime verification failure leaves the installed version and manifest unchanged' ($updateFailure.State -eq 'Failed' -and $unchangedUpdateManifest.Libraries[0].CurrentVersion -eq '9.0.2' -and [System.IO.File]::ReadAllText((Join-Path (Join-Path $fixture.Active 'bin') 'ffmpeg.exe')) -eq 'old-runtime') ($updateFailure | ConvertTo-Json -Compress)
 Set-ExternalLibraryHooks -Reset
@@ -156,14 +156,14 @@ Set-AppRoot $appRoot
 [System.IO.Directory]::Delete($fixture.Base, $true)
 
 $fixture = New-ExternalUpdateFixture -Name 'unapproved-license'
-$preparedArchive = New-FFmpegUpdateArchive -Base $fixture.Base -Version '10.0.0' -InvalidLicense
+$preparedArchive = New-FFmpegUpdateArchive -Base $fixture.Base -Version '9.0.3' -InvalidLicense
 $archiveHash = (Get-FileHash -LiteralPath $preparedArchive -Algorithm SHA256).Hash
-$script:updateMetadataFixture = [pscustomobject]@{ PackageId = 'Gyan.FFmpeg.Shared'; PackageVersion = '10.0.0'; Architecture = 'x64'; InstallerType = 'zip'; InstallerSha256 = $archiveHash; InstallerUrl = 'https://github.com/GyanD/codexffmpeg/releases/download/10.0.0/ffmpeg-10.0.0-shared.zip'; InstallerFileName = 'ffmpeg-10.0.0-shared.zip' }
+$script:updateMetadataFixture = [pscustomobject]@{ PackageId = 'Gyan.FFmpeg.Shared'; PackageVersion = '9.0.3'; Architecture = 'x64'; InstallerType = 'zip'; InstallerSha256 = $archiveHash; InstallerUrl = 'https://github.com/GyanD/codexffmpeg/releases/download/9.0.3/ffmpeg-9.0.3-shared.zip'; InstallerFileName = 'ffmpeg-9.0.3-shared.zip' }
 $script:preparedArchiveFixture = $preparedArchive
 $script:runtimeCheckFixture = $true
 Set-AppRoot $fixture.Base
 Set-ExternalLibraryHooks -PackageMetadata { param($version) return $script:updateMetadataFixture } -Download { param($version, $destination, $metadata) $targetArchive = Join-Path $destination $metadata.InstallerFileName; [System.IO.File]::Copy($script:preparedArchiveFixture, $targetArchive); return [pscustomobject]@{ Path = $targetArchive; ExitCode = 0; Started = $true; TimedOut = $false } } -RuntimeCheck { param($ffmpegPath, $ffprobePath, $version) return [pscustomobject]@{ Ready = [bool]$script:runtimeCheckFixture; Detail = 'mocked runtime verification' } }
-$licenseFailure = Update-BundledFFmpeg -PackageVersion '10.0.0' -Confirmed:$true
+$licenseFailure = Update-BundledFFmpeg -PackageVersion '9.0.3' -Confirmed:$true
 $licenseFailureManifest = Get-Content -LiteralPath (Join-Path $fixture.ExternalRoot 'manifest.json') -Raw | ConvertFrom-Json
 Assert-True 'candidate package with a non-GPL or mismatched license is rejected before activation' ($licenseFailure.State -eq 'Failed' -and $licenseFailureManifest.Libraries[0].CurrentVersion -eq '9.0.2' -and [System.IO.File]::ReadAllText((Join-Path (Join-Path $fixture.Active 'bin') 'ffmpeg.exe')) -eq 'old-runtime') ($licenseFailure | ConvertTo-Json -Compress)
 Set-ExternalLibraryHooks -Reset
@@ -171,22 +171,26 @@ Set-AppRoot $appRoot
 [System.IO.Directory]::Delete($fixture.Base, $true)
 
 $fixture = New-ExternalUpdateFixture -Name 'cancelled-download'
-$script:updateMetadataFixture = [pscustomobject]@{ PackageId = 'Gyan.FFmpeg.Shared'; PackageVersion = '10.0.0'; Architecture = 'x64'; InstallerType = 'zip'; InstallerSha256 = ('A' * 64); InstallerUrl = 'https://github.com/GyanD/codexffmpeg/releases/download/10.0.0/ffmpeg-10.0.0-full_build-shared.zip'; InstallerFileName = 'ffmpeg-10.0.0-full_build-shared.zip' }
+$script:updateMetadataFixture = [pscustomobject]@{ PackageId = 'Gyan.FFmpeg.Shared'; PackageVersion = '9.0.3'; Architecture = 'x64'; InstallerType = 'zip'; InstallerSha256 = ('A' * 64); InstallerUrl = 'https://github.com/GyanD/codexffmpeg/releases/download/9.0.3/ffmpeg-9.0.3-full_build-shared.zip'; InstallerFileName = 'ffmpeg-9.0.3-full_build-shared.zip' }
 Set-AppRoot $fixture.Base
 Set-ExternalLibraryHooks -PackageMetadata { param($version) return $script:updateMetadataFixture } -Download { param($version, $destination, $metadata) return [pscustomobject]@{ Path = ''; ExitCode = -1; Started = $true; TimedOut = $false; Cancelled = $true } }
-$cancelledUpdate = Update-BundledFFmpeg -PackageVersion '10.0.0' -Confirmed:$true
+$cancelledUpdate = Update-BundledFFmpeg -PackageVersion '9.0.3' -Confirmed:$true
 $cancelledStage = @(Get-ChildItem -LiteralPath $fixture.ExternalRoot -Directory -Force | Where-Object { $_.Name -like '.stage-*' })
 Assert-True 'cancelling WinGet during staging leaves the current runtime and manifest intact and cleans temporary files' ($cancelledUpdate.State -eq 'Cancelled' -and [System.IO.File]::ReadAllText((Join-Path (Join-Path $fixture.Active 'bin') 'ffmpeg.exe')) -eq 'old-runtime' -and (Get-Content (Join-Path $fixture.ExternalRoot 'manifest.json') -Raw | ConvertFrom-Json).Libraries[0].CurrentVersion -eq '9.0.2' -and $cancelledStage.Count -eq 0)
 Set-ExternalLibraryHooks -Reset
 Set-AppRoot $appRoot
 [System.IO.Directory]::Delete($fixture.Base, $true)
 
-$script:flowStatusFixture = @([pscustomobject]@{ Id = 'ffmpeg'; Name = 'FFmpeg'; CurrentVersion = '9.0.2'; LatestVersion = '10.0.0'; PackageVersion = '9.0.2'; LatestPackageVersion = '10.0.0'; State = 'UpdateAvailable'; Source = 'official FFmpeg and WinGet metadata'; Message = 'update available' })
+$script:flowStatusFixture = @([pscustomobject]@{ Id = 'ffmpeg'; Name = 'FFmpeg'; CurrentVersion = '9.0.2'; LatestVersion = '9.0.3'; PackageVersion = '9.0.2'; LatestPackageVersion = '9.0.3'; State = 'UpdateAvailable'; Source = 'official FFmpeg and WinGet metadata'; Message = 'update available' })
 $script:flowDownloadCalls = 0
 Set-ExternalLibraryHooks -Download { $script:flowDownloadCalls++; throw 'The Keep option must not download.' }
 $flowAction = { Invoke-ExternalLibraryUpdateFlow -Statuses $script:flowStatusFixture }.GetNewClosure()
-$flowUi = Invoke-Ui -Action $flowAction -Keys '02'
-Assert-True 'bundled FFmpeg update is a numbered, described, explicit opt-in and Keep performs no download' ($flowUi.Output.Contains('01') -and $flowUi.Output.Contains('02') -and $flowUi.Output.Contains('Download and update bundled FFmpeg') -and $flowUi.Output.Contains('Keep the current FFmpeg version') -and $flowUi.Output.Contains('Explicitly authorizes downloading package') -and $script:flowDownloadCalls -eq 0)
+$flowUi = Invoke-Ui -Action $flowAction -Keys ''
+Assert-True 'startup is non-interactive and never downloads' ($flowUi.Error -eq '' -and $flowUi.Output -notmatch 'Download and update' -and $script:flowDownloadCalls -eq 0)
+Assert-Equal 'next stable patch does not roll minor' '6.0.100' (Get-NextPatchVersion '6.0.99')
+Assert-Equal 'declining Assimp performs no download' 'Declined' (Update-BundledAssimp -PackageVersion '6.0.6-1').State
+Assert-Equal 'reject a skipped patch' 'Failed' (Update-BundledAssimp -PackageVersion '6.0.7-1' -Confirmed $true).State
+Assert-Equal 'reject a major upgrade' 'Failed' (Update-BundledFFmpeg -PackageVersion '10.0.0' -Confirmed $true).State
 Set-ExternalLibraryHooks -Reset
 
 $script:runtimeDetectionCalls = 0
@@ -268,3 +272,31 @@ try { $null = Get-ExternalLibraryManifest } catch { $rejected = $true }
 Assert-True 'manifest rejects an unsupported schema version' $rejected
 
 Set-AppRoot $appRoot
+
+Set-TestGroup 'Update management'
+$patchRoot = Join-Path (Get-TestWork) 'patch-project'
+[void][IO.Directory]::CreateDirectory($patchRoot)
+foreach ($name in @('VERSION','README.md','CHANGELOG.md')) { [IO.File]::Copy((Join-Path (Get-TestRoot) $name),(Join-Path $patchRoot $name)) }
+try {
+    Set-AppRoot $patchRoot
+    $beforePatch = Get-AppVersion
+    $afterPatch = Get-NextPatchVersion $beforePatch
+    $cancelUi = Invoke-Ui { & (Get-Module App) { Show-UpdateManagement } } '030205'
+    Assert-True 'project patch cancellation leaves version unchanged' ($cancelUi.Error -eq '' -and $cancelUi.Output.Contains('Prepare project patch?') -and (Get-AppVersion) -eq $beforePatch) $cancelUi.Error
+    $null = & (Get-Module App) { Update-ProjectPatch -Expected (Get-AppVersion) -Confirmed $true }
+    Assert-True 'patch synchronizes the canonical version, badge and changelog' ((Get-AppVersion) -eq $afterPatch -and [IO.File]::ReadAllText((Join-Path $patchRoot 'README.md')).Contains("badge/version-$afterPatch-") -and [IO.File]::ReadAllText((Join-Path $patchRoot 'CHANGELOG.md')).Contains("## [$afterPatch]"))
+} finally { Set-AppRoot (Get-TestRoot) }
+if ((Test-IsWindows) -and (Get-BundledAssimpPath)) {
+    $verifiedAssimp = & (Get-Module ExternalLibraries) { param($workDir) Test-AssimpRuntime (Join-Path (Get-AppRoot) 'External-Libraries/Assimp') (Get-ExternalLibraryDefinition -Id assimp) $workDir } (Get-TestWork)
+    Assert-True 'bundled Assimp passes file hashes, x64 and real OBJ-to-GLB conversion' $verifiedAssimp
+}
+$extraFixture = New-ExternalUpdateFixture -Name 'keep-user-data'
+[IO.File]::WriteAllText((Join-Path $extraFixture.Active 'notes.txt'), 'preserve')
+try {
+    Set-AppRoot $extraFixture.Base
+    $protectedResult = Update-BundledFFmpeg -PackageVersion '9.0.3' -Confirmed $true
+    Assert-True 'unmanaged files stop the update before download' ($protectedResult.Message.Contains('Unmanaged runtime file') -and [IO.File]::ReadAllText((Join-Path $extraFixture.Active 'notes.txt')) -eq 'preserve')
+} finally {
+    Set-AppRoot (Get-TestRoot)
+    [IO.Directory]::Delete($extraFixture.Base, $true)
+}

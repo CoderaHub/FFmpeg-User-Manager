@@ -117,6 +117,15 @@ This project gives beginners a safe, visual way to use the common 95% of FFmpeg,
 
 WebM size estimates are approximate and do not create a full output encode. The three-sample estimate encodes only short representative segments. WebP conversion reports measured output sizes. OBJ-to-GLB uses the bundled Assimp command-line tool; startup checks official upstream release and MSYS2 package metadata and never downloads or replaces libraries automatically.
 
+### Update Management
+
+Open **28 FFmpeg Status / Settings > 02 Update Management**. Startup checks metadata only. Choose **Check bundled libraries** to list manifest pins and upstream/package versions. Select a library to ignore or restore that specific alert, or review the next patch. Approval defaults to Cancel. The bundled operation replaces only an existing runtime, never a system installation. Use **System FFmpeg** for the separate WinGet-managed tool.
+
+- FFmpeg and ffprobe update together through the exact x64 Gyan.FFmpeg.Shared WinGet package. Assimp uses signed MSYS2 Clang64 metadata and packages. For a nonstandard MSYS2 installation, set MSYS2_ROOT to its root folder.
+- Only the next stable patch is eligible. Missing intermediate packages, unreviewed dependency changes and failed integrity checks stop installation. Verification runs before and after activation. A failed activation triggers automatic rollback of the runtime and manifest. A successful transaction removes its temporary backup. History shows the last 20 local management results.
+- **Prepare project patch** is a separate source-tree operation. It moves Unreleased entries into the next patch section and synchronizes VERSION, the README and the live header. It does not install libraries, modify historical notes, tag, build or publish a release.
+
+
 Every option of every workflow is described in [docs/Workflows.md](docs/Workflows.md).
 
 ## Editions
@@ -156,7 +165,7 @@ The Gyan FFmpeg provider describes its builds as requiring Windows 10 or later, 
 | Operating system | Windows x64; end-to-end package verification currently PASS on Windows 11 x64 only. Other versions are not claimed as supported yet. |
 | PowerShell | Windows PowerShell 5.1 (built into Windows) **or** PowerShell 7.x - PowerShell 7 is preferred automatically when installed |
 | FFmpeg | Bundled in Full Edition. Lite uses a system/custom `ffmpeg` + `ffprobe` pair and can offer consent-based WinGet setup |
-| 3D conversion | Assimp 6.0.5 is bundled in Full Edition; Lite requires a supported system/custom Assimp runtime |
+| 3D conversion | Assimp (see the runtime manifest for the current pin) is bundled in Full Edition; Lite requires a supported system/custom Assimp runtime |
 | Terminal | Windows Terminal recommended (colors and emoji icons). The classic console works too and shows symbol icons. The PowerShell ISE is not supported |
 | Internet | Optional: read-only runtime update checks, consent-based runtime setup/update, and network streams |
 
@@ -350,7 +359,7 @@ The current **source-code version is v0.3.1** (see [`VERSION`](VERSION) and [CHA
 FFmpeg User Manager is free and open source under the **[Apache License 2.0](LICENSE)**. You may use, change and redistribute it, including commercially, as long as you keep the
 copyright notice, the license and the [`NOTICE`](NOTICE) file and mark files you changed. The software is provided "as is", without warranty. Copyright 2026 Abdulrahman3M.
 
-The Full Edition redistributes the exact Gyan FFmpeg 9.0.2 build under GPL-3.0, with its upstream license and build/source metadata; Lite excludes the binaries. Assimp and its runtime dependencies also keep their original licenses. See [docs/Licensing.md](docs/Licensing.md) and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+The Full Edition redistributes the manifest-pinned Gyan FFmpeg build under GPL-3.0, with its upstream license and build/source metadata; Lite excludes the binaries. Assimp and its runtime dependencies also keep their original licenses. See [docs/Licensing.md](docs/Licensing.md) and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## Project status
 

@@ -89,6 +89,7 @@ function Invoke-UpdateFlow {
     $st = $run.Result
     switch ($st.State) {
         'UpdateAvailable' {
+            if (-not $Interactive) { $script:StartupNotice = 'System FFmpeg update: Settings > Update Management.'; return }
             $act = Show-Notice -Title 'FFmpeg update available' -Lines @("Installed: $($st.Installed)", "Available: $($st.Available)") -Kind Info -Icon 'Update' -Actions @(@('U', 'Update now'), @('C', 'Continue without updating')) -ShowHeader
             if ($act -eq 'U') {
                 $up = Invoke-WithSpinner -Title 'Updating FFmpeg' -Message 'Waiting for winget...' -Operation { param($tick) Update-FFmpegViaWinget -OnTick $tick }
@@ -135,43 +136,9 @@ function Invoke-ExternalLibraryUpdateFlow {
     }
     $available = @($statuses | Where-Object { $_.State -eq 'UpdateAvailable' })
     foreach ($library in $available) {
-        if ([string]$library.Id -ne 'ffmpeg') {
-            $null = Show-Notice -Title ($library.Name + ' update available') -Lines @(
-                ('Bundled: ' + $library.CurrentVersion),
-                ('Latest stable: ' + $library.LatestVersion),
-                ('Bundled package: ' + $library.PackageVersion),
-                ('Latest package: ' + $library.LatestPackageVersion),
-                ('Source: ' + $library.Source),
-                'This startup check is read-only. No compatible staged updater is configured for this library, so no files will be downloaded or changed.'
-            ) -Kind Warning
-            continue
-        }
-        $packageUpdateAvailable = $false
-        if (Test-SemVer ([string]$library.LatestPackageVersion)) { $packageUpdateAvailable = (Compare-SemVerPrecedence -Left ([string]$library.LatestPackageVersion) -Right ([string]$library.PackageVersion)) -gt 0 }
-        if (-not $packageUpdateAvailable) {
-            $null = Show-Notice -Title 'FFmpeg release update available' -Lines @(
-                ('Bundled: ' + $library.CurrentVersion),
-                ('Latest upstream: ' + $library.LatestVersion),
-                ('Bundled WinGet package: ' + $library.PackageVersion),
-                'No newer stable x64 WinGet package was verified. The bundled runtime will not be changed.'
-            ) -Kind Warning
-            continue
-        }
-        $choice = Show-Menu -Title 'FFmpeg update available' -Subtitle 'This downloads Gyan.FFmpeg.Shared from the official WinGet source and replaces only the bundled Full Edition runtime; system FFmpeg is not changed.' -Items @(
-            @{ Value = 'Update'; Label = 'Download and update bundled FFmpeg'; Desc = ('Explicitly authorizes downloading package ' + $library.LatestPackageVersion + ' (x64) and accepting the WinGet source/package agreements for this GPL-3.0 build. The app verifies its official SHA-256, licenses, version and required capabilities before activation; failure keeps the current runtime.'); Icon = 'Update' },
-            @{ Value = 'Keep'; Label = 'Keep the current FFmpeg version'; Desc = 'Make no download or file changes and continue with the installed runtime.'; Icon = 'Back' }
-        )
-        if (($choice.Action -eq 'Select') -and ($choice.Item.Value -eq 'Update')) {
-            $updateRun = Invoke-WithSpinner -Title 'Updating bundled FFmpeg' -Message 'WinGet is downloading the exact verified x64 package to isolated staging; the active runtime remains untouched. Esc cancels the download.' -Operation { param($tick) Update-BundledFFmpeg -PackageVersion ([string]$library.LatestPackageVersion) -Confirmed:$true -OnTick $tick }
-            $update = $updateRun.Result
-            if ($update.State -in @('Updated', 'UpdatedWithBackup')) {
-                $refresh = Refresh-FFmpegRuntimeAfterBundleUpdate -ExpectedVersion ([string]$update.Version)
-                if (-not $refresh.Ready) { $update.State = 'UpdatedRefreshWarning'; $update.Message += ' The runtime files were activated, but application version state could not be refreshed; restart the application before continuing.' }
-            }
-            $kind = 'Error'
-            if ($update.State -eq 'Updated') { $kind = 'Success' } elseif ($update.State -in @('UpdatedWithBackup', 'UpdatedRefreshWarning', 'Cancelled')) { $kind = 'Warning' }
-            $null = Show-Notice -Title ('FFmpeg update ' + $update.State) -Lines @($update.Message, ('Runtime version: ' + $update.Version)) -Kind $kind
-        }
+        if (-not (Test-BundledLibraryPresent $library.Id)) { continue }
+        if ((Get-UserSetting ('IgnoredUpdate_' + $library.Id)) -eq (Get-LibraryNoticeKey $library)) { continue }
+        $script:StartupNotice = ($script:StartupNotice + ' ' + $library.Name + ' update: Settings > Update Management.').Trim()
     }
     $unknown = @($statuses | Where-Object { $_.State -eq 'Unknown' })
     if ($unknown.Count -gt 0) {
@@ -214,6 +181,175 @@ function Initialize-CapabilityScan {
 
 # ---- status / settings ---------------------------------------------------------------------------
 
+function Update-ProjectPatch {
+    param([string]$Expected, [bool]$Confirmed = $false)
+    if (-not $Confirmed) { return }
+    $root = Get-AppRoot
+    $current = Get-AppVersion
+    if ($Expected -ne $current) { throw 'Version changed. Reopen Update Management.' }
+    $next = Get-NextPatchVersion $current
+    $files = [ordered]@{}
+    foreach ($name in @('README.md','CHANGELOG.md','VERSION')) {
+        $path = Join-Path $root $name
+        $before = [IO.File]::ReadAllText($path)
+        $after = $before
+        if ($name -eq 'README.md') {
+            foreach ($prefix in @('# FFmpeg User Manager `v','badge/version-','source-code version is v','source version v')) {
+                if (-not $after.Contains($prefix + $current)) { throw 'README version markers are missing or out of sync.' }
+                $after = $after.Replace($prefix + $current, $prefix + $next)
+            }
+        } elseif ($name -eq 'CHANGELOG.md') {
+            if (-not $before.Contains('## [Unreleased]') -or $before.Contains("## [$next]")) { throw 'Check the changelog before preparing this patch.' }
+            $nl = if ($before.Contains("`r`n")) { "`r`n" } else { "`n" }
+            $after = $before.Replace('## [Unreleased]', ('## [Unreleased]' + $nl + $nl + "## [$next] - " + (Get-Date -Format yyyy-MM-dd)))
+        } else {
+            if ($before.Trim() -ne $current) { throw 'Unexpected VERSION contents.' }
+            $after = $before.Replace($current, $next)
+        }
+        $files[$path] = @{ Original=$before; Updated=$after }
+    }
+    $id = [guid]::NewGuid().ToString('N')
+    $done = @()
+    try {
+        foreach ($path in $files.Keys) {
+            if ([IO.File]::ReadAllText($path) -cne $files[$path].Original) { throw 'Concurrent edit detected.' }
+            [IO.File]::WriteAllText("$path.$id.tmp", $files[$path].Updated)
+            [IO.File]::Replace("$path.$id.tmp", $path, "$path.$id.bak")
+            $done += $path
+            if ([IO.File]::ReadAllText($path) -cne $files[$path].Updated) { throw 'Read-back verification failed.' }
+        }
+    } catch {
+        foreach ($path in $done) { [IO.File]::Replace("$path.$id.bak", $path, "$path.$id.failed") }
+        throw
+    } finally {
+        foreach ($path in $files.Keys) {
+            [IO.File]::Delete("$path.$id.tmp")
+            [IO.File]::Delete("$path.$id.failed")
+        }
+    }
+    foreach ($path in $done) { [IO.File]::Delete("$path.$id.bak") }
+    return $next
+}
+
+function Test-BundledLibraryPresent {
+    param([string]$Id)
+    if ($Id -eq 'assimp') { return [bool](Get-BundledAssimpPath) }
+    if ($Id -eq 'ffmpeg') { return (Test-Path -LiteralPath (Join-Path (Get-AppRoot) 'External-Libraries/FFmpeg/bin/ffmpeg.exe') -PathType Leaf) }
+    return $false
+}
+
+function Get-LibraryNoticeKey {
+    param($Library)
+    return ($Library.LatestVersion + '/' + $Library.LatestPackageVersion)
+}
+
+function Show-UpdateManagement {
+    $statuses = @()
+    while ($true) {
+        $items = @(
+            @{ Label='Check bundled libraries'; Icon='Search'; Desc='Read official release and package metadata without downloading binaries.'; Value='scan' },
+            @{ Label='System FFmpeg'; Icon='Update'; Desc='Check the separate WinGet installation and ask before upgrading it.'; Value='system' }
+        )
+        foreach ($entry in $statuses) {
+            $state = if (Test-BundledLibraryPresent $entry.Id) { $entry.State } else { 'Not bundled here' }
+            $items += @{ Label=($entry.Name + ' - ' + $state); Icon='Update'; Desc=("Manifest pin: " + $entry.PackageVersion + " / Latest package: " + $entry.LatestPackageVersion + " / Upstream: " + $entry.LatestVersion); Value=$entry.Id }
+        }
+        $items += @(
+            @{ Label='Prepare project patch'; Icon='Settings'; Desc='Review a one-patch increase to the project version. No publishing or runtime changes.'; Value='patch' },
+            @{ Label='Update history'; Icon='Search'; Desc='Show the last 20 local actions and their results.'; Value='history' },
+            @{ Label='Back'; Icon='Back'; Desc='Return to status and settings.'; Value='back' }
+        )
+        $action = Show-Menu -Title 'Update Management' -Subtitle 'Bundled libraries: Patch +1 only. Check first to list packages.' -Items $items -AllowBack
+        if ($action.Action -ne 'Select' -or $action.Item.Value -eq 'back') { return }
+        $key = $action.Item.Value
+        try {
+            if ($key -eq 'system') { Invoke-UpdateFlow -Interactive; continue }
+            if ($key -eq 'scan') {
+                $run = Invoke-WithSpinner -Title 'Checking libraries' -Message 'Reading metadata. Esc skips remaining checks.' -Operation { param($tick) Get-ExternalLibraryUpdateStatuses -OnTick $tick }
+                $statuses = @()
+                if (-not $run.Cancelled) { $statuses = @($run.Result) }
+                continue
+            }
+            $history = @( (Get-UserSetting 'UpdateHistory') -split '\|' | Where-Object { $_ } )
+            if ($key -eq 'history') {
+                if (-not $history.Count) { $history = @('No recorded updates.') }
+                Show-TextViewer -Title 'Update history' -Lines $history
+                continue
+            }
+            if ($key -eq 'patch') {
+                $current = Get-AppVersion
+                $target = Get-NextPatchVersion $current
+                $yes = Show-Confirm -Title 'Prepare project patch?' -Lines @("Project: $current -> $target", 'Updates VERSION, README.md and CHANGELOG.md, moving unreleased entries into this patch.','No Git commit, package build or publication.') -Default $false -YesLabel 'Prepare patch' -NoLabel 'Cancel' -Kind Warning
+                if (-not $yes) { continue }
+                $version = Update-ProjectPatch -Expected $current -Confirmed $true
+                Set-HeaderInfo -Title ((Get-AppName) + ' v' + $version)
+                $detail = "Project $current -> $version prepared"
+            } else {
+                $entry = $statuses | Where-Object { $_.Id -eq $key }
+                $target = Get-NextPatchVersion $entry.CurrentVersion
+                $available = $entry.State -eq 'UpdateAvailable'
+                $package = $target
+                $canUpdate = $false
+                if ($key -eq 'ffmpeg') {
+                    $canUpdate = $entry.LatestPackageVersion -match '^\d+\.\d+\.\d+$' -and (Compare-SemVerPrecedence $entry.LatestPackageVersion $target) -ge 0 -and (Test-BundledLibraryPresent $key)
+                    $source = 'WinGet Gyan.FFmpeg.Shared x64 (GPL-3.0). Approving accepts package and source agreements.'
+                } elseif ($key -eq 'assimp') {
+                    $package = $entry.LatestPackageVersion
+                    $canUpdate = $package -match ('^' + [regex]::Escape($target) + '-[1-9][0-9]*$') -and (Test-BundledLibraryPresent $key)
+                    $source = 'MSYS2 Clang64 Assimp (BSD-3-Clause). Keeps verified dependency DLLs.'
+                }
+                $options = @()
+                if ($available -and $canUpdate) {
+                    $options += @{ Label=("Update to " + $package); Desc=$source; Icon='Update'; Value='install' }
+                }
+                $setting = 'IgnoredUpdate_' + $key
+                $signature = Get-LibraryNoticeKey $entry
+                $ignored = (Get-UserSetting $setting) -eq $signature
+                if ($available) {
+                    $label = if ($ignored) { 'Restore startup notice' } else { 'Ignore this version' }
+                    $options += @{ Label=$label; Desc='Change alerts for this release and package pair only. Manual checks still show it.'; Icon='Settings'; Value='ignore' }
+                }
+                $options += @{ Label='Back'; Desc='Return without changing any files.'; Icon='Back'; Value='back' }
+                $summary = if (-not (Test-BundledLibraryPresent $key)) { 'This runtime is not bundled here. The system version will not be replaced.' } elseif ($canUpdate) { 'Next patch: ' + $target } else { "Patch $target unavailable. Check the bundled installation and exact package availability." }
+                $choice = Show-Menu -Title $entry.Name -Subtitle $summary -Items $options -AllowBack
+                if ($choice.Action -ne 'Select' -or $choice.Item.Value -eq 'back') { continue }
+                if ($choice.Item.Value -eq 'ignore') {
+                    $value = if ($ignored) { '' } else { $signature }
+                    if (-not (Set-UserSetting $setting $value)) { throw 'Could not save the alert preference.' }
+                    $script:StartupNotice = ''
+                    continue
+                }
+                $yes = Show-Confirm -Title ('Update bundled ' + $entry.Name + '?') -Lines @($source, ($entry.PackageVersion + ' -> ' + $package), 'Download, verify and replace bundled files and manifest. Failed activation triggers rollback.') -Default $false -YesLabel 'Download and install' -NoLabel 'Cancel' -Kind Warning
+                if (-not $yes) { continue }
+                $run = Invoke-WithSpinner -Title 'Updating bundled runtime' -Message 'Downloading and verifying the selected package.' -Operation {
+                    param($tick)
+                    if ($key -eq 'assimp') { Update-BundledAssimp -PackageVersion $package -Confirmed $true }
+                    elseif ($key -eq 'ffmpeg') { Update-BundledFFmpeg -PackageVersion $package -Confirmed $true -OnTick $tick }
+                }.GetNewClosure()
+                $result = $run.Result
+                if ($result.State -in @('Updated','UpdatedWithBackup')) {
+                    $script:StartupNotice = ''
+                    if ($key -eq 'ffmpeg') {
+                        $refresh = Refresh-FFmpegRuntimeAfterBundleUpdate -ExpectedVersion $target
+                        if (-not $refresh.Ready) { $result.Message += ' Restart to refresh the detected version.' }
+                    }
+                }
+                $detail = $entry.Name + ' ' + $entry.PackageVersion + ' -> ' + $package + ' ' + $result.State
+                $statuses = @()
+            }
+            $history = @( (@(((Get-Date -Format 'yyyy-MM-dd HH:mm') + ' ' + $detail)) + $history) | Select-Object -First 20 )
+            if (-not (Set-UserSetting 'UpdateHistory' ($history -join '|'))) { $detail += ' History could not be saved.' }
+            $lines = @($detail)
+            if ($key -ne 'patch') { $lines += $result.Message }
+            $null = Show-Notice -Title 'Update result' -Lines $lines -Kind Info
+        } catch {
+            if ($_.Exception.Message -eq 'Scripted input exhausted.') { throw }
+            $null = Show-Notice -Title 'Update management error' -Lines @($_.Exception.Message) -Kind Error
+        }
+    }
+}
+
+
 function Show-FFmpegStatus {
     while ($true) {
         $t = Get-FFmpegInfo
@@ -250,7 +386,7 @@ function Show-FFmpegStatus {
         }.GetNewClosure()
         $items = @(
             @{ Label = 'Re-scan capabilities'; Icon = 'Retry'; Desc = 'Read the encoders, formats and filters again (use after updating FFmpeg).'; Value = 'scan' },
-            @{ Label = 'Check for updates'; Icon = 'Update'; Desc = 'Ask Windows Package Manager whether a newer FFmpeg is available.'; Value = 'update' },
+            @{ Label = 'Update Management'; Icon = 'Update'; Desc = 'Check bundled libraries, manage updates or prepare a project patch.'; Value = 'update' },
             @{ Label = 'Re-detect FFmpeg paths'; Icon = 'Search'; Desc = 'Look for ffmpeg and ffprobe again, for example after installing them manually.'; Value = 'paths' },
             @{ Label = 'Icon style (emoji or symbols)'; Icon = 'Settings'; Desc = 'Choose colorful emoji icons or simple symbols; the choice is remembered.'; Value = 'icons' },
             @{ Label = 'Back'; Icon = 'Back'; Desc = 'Return to the main menu.'; Value = 'back' }
@@ -261,7 +397,7 @@ function Show-FFmpegStatus {
             'back' { return }
             'scan' { $null = Initialize-CapabilityScan -Force }
             'icons' { Invoke-IconStyleFlow -Force }
-            'update' { Invoke-UpdateFlow -Interactive }
+            'update' { Show-UpdateManagement }
             'paths' {
                 Update-ProcessPath
                 $d = Find-FFmpegInstallation

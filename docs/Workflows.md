@@ -217,7 +217,7 @@ Choose an ordered list of files or scan a folder; folder scans may include sub-f
 
 ## 28 FFmpeg Status / Settings
 Paths, version, PowerShell version, terminal capabilities and icon set, hardware accelerators, capability-cache status, package-manager and update status. Actions (numbered): *Re-scan capabilities*,
-*Check for updates*, *Re-detect FFmpeg paths*, *Icon style (emoji or symbols)*, *Back*.
+*Update Management* (check packages, review and approve a single patch, change alerts, view history, manage system FFmpeg or prepare the project version), *Re-detect FFmpeg paths*, *Icon style (emoji or symbols)*, *Back*.
 
 ## 29 Check & Maintain FFmpeg Setup
 A guided health check in five steps. Before each step you are told what it does, shown an example and told whether the internet is used; nothing is downloaded or installed unless you say yes to that step.

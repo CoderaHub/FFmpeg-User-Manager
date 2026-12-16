@@ -136,14 +136,16 @@ $updMock = { param($argsArray, $onTick)
     return [pscustomobject]@{ Started = $true; ExitCode = 0; StdOut = $out; StdErr = ''; TimedOut = $false; Cancelled = $false; Error = '' } }
 Set-FFManagerHooks -Winget $updMock
 $global:WingetCalls.Clear(); $global:Upgraded = $false
-$ui = Invoke-Ui { Invoke-UpdateFlow } '01{Enter}'
+$ui = Invoke-Ui { Invoke-UpdateFlow } ''
+Assert-True 'available system updates need no startup input or installation' ($ui.Error -eq '' -and -not $global:Upgraded -and $ui.Output -notmatch 'Update now')
+$ui = Invoke-Ui { Invoke-UpdateFlow -Interactive } '01{Enter}'
 Assert-Contains 'update prompt shows the update-available title' $ui.Output 'FFmpeg update available'
 Assert-Contains 'update prompt shows installed/available versions' $ui.Output 'Installed: 7.1'
 Assert-Contains 'update prompt offers Update and Continue' $ui.Output 'Continue without updating'
 Assert-True 'choosing Update runs winget upgrade with the exact id' (@($global:WingetCalls | Where-Object { $_ -like 'upgrade --id Gyan.FFmpeg --exact*--accept-package-agreements*' }).Count -eq 1)
 Assert-Contains 'update result shows the verified version' $ui.Output 'FFmpeg updated'
 $global:WingetCalls.Clear(); $global:Upgraded = $false
-$ui = Invoke-Ui { Invoke-UpdateFlow } '02'
+$ui = Invoke-Ui { Invoke-UpdateFlow -Interactive } '02'
 Assert-True 'choosing Continue does not run any upgrade' (-not @($global:WingetCalls | Where-Object { $_ -like 'upgrade*--accept-package-agreements*' }))
 Set-FFManagerHooks -Winget { param($a, $t) [pscustomobject]@{ Started = $true; ExitCode = -1978335138; StdOut = 'network error'; StdErr = ''; TimedOut = $false; Cancelled = $false; Error = '' } }
 $ui = Invoke-Ui { Invoke-UpdateFlow } ''
