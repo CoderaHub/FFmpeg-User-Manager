@@ -29,7 +29,7 @@ function Remove-ExternalRuntimeDirectory {
     param([string]$Path)
     $full = [System.IO.Path]::GetFullPath($Path)
     $leaf = [System.IO.Path]::GetFileName($full)
-    if (([System.IO.Path]::GetFileName([System.IO.Path]::GetDirectoryName($full)) -ne 'External-Libraries') -or ($leaf -notmatch '^\.FFmpeg-backup-[A-Fa-f0-9]{32}$' -and $leaf -notmatch '^\.stage-[A-Fa-f0-9]{32}$')) { throw 'Refusing to remove a directory outside the generated FFmpeg backup/staging naming policy.' }
+    if (([System.IO.Path]::GetFileName([System.IO.Path]::GetDirectoryName($full)) -ne 'External-Libraries') -or ($leaf -notmatch '^\.(?:FFmpeg|Assimp)-backup-[A-Fa-f0-9]{32}$' -and $leaf -notmatch '^\.stage-[A-Fa-f0-9]{32}$')) { throw 'Refusing to remove a directory outside the generated FFmpeg backup/staging naming policy.' }
     if ($script:ExternalLibraryHooks.RemoveDirectory) { & $script:ExternalLibraryHooks.RemoveDirectory $full; return }
     if ([System.IO.Directory]::Exists($full)) { [System.IO.Directory]::Delete($full, $true) }
 }
@@ -51,13 +51,13 @@ function Invoke-ExternalRuntimeSwap {
     $activeParent = [System.IO.Path]::GetDirectoryName($activeFull); $candidateParent = [System.IO.Path]::GetDirectoryName($candidateFull); $manifestParent = [System.IO.Path]::GetDirectoryName($manifestFull); $candidateManifestParent = [System.IO.Path]::GetDirectoryName($candidateManifestFull)
     $sameVolume = [string]::Equals([System.IO.Path]::GetPathRoot($activeFull), [System.IO.Path]::GetPathRoot($candidateFull), [StringComparison]::OrdinalIgnoreCase)
     $validStageName = [System.IO.Path]::GetFileName($candidateParent) -match '^\.stage-[A-Fa-f0-9]{32}$'
-    $validLayout = ([System.IO.Path]::GetFileName($activeFull) -eq 'FFmpeg' -and [System.IO.Path]::GetFileName($candidateFull) -eq 'FFmpeg' -and [System.IO.Path]::GetFileName($manifestFull) -eq 'manifest.json' -and [System.IO.Path]::GetFileName($candidateManifestFull) -eq 'manifest.json' -and [string]::Equals($activeParent, $manifestParent, [StringComparison]::OrdinalIgnoreCase) -and [string]::Equals($candidateParent, $candidateManifestParent, [StringComparison]::OrdinalIgnoreCase) -and [System.IO.Path]::GetFileName($activeParent) -eq 'External-Libraries' -and $validStageName)
-    if (-not $sameVolume -or -not $validLayout) { return [pscustomobject]@{ State = 'Rejected'; Message = 'The runtime activation paths do not match the same-volume FFmpeg staging layout.'; BackupPath = ''; BackupManifestPath = '' } }
-    try { if (-not [bool](& $ValidateCandidate $candidateFull)) { return [pscustomobject]@{ State = 'Rejected'; Message = 'The staged FFmpeg candidate did not pass its verification.'; BackupPath = ''; BackupManifestPath = '' } } }
-    catch { return [pscustomobject]@{ State = 'Rejected'; Message = ('The staged FFmpeg candidate could not be verified: ' + $_.Exception.Message); BackupPath = ''; BackupManifestPath = '' } }
+    $validLayout = ([IO.Path]::GetFileName($activeFull) -in @('FFmpeg','Assimp') -and [IO.Path]::GetFileName($candidateFull) -eq [IO.Path]::GetFileName($activeFull) -and [IO.Path]::GetDirectoryName($candidateParent) -eq $activeParent -and [System.IO.Path]::GetFileName($manifestFull) -eq 'manifest.json' -and [System.IO.Path]::GetFileName($candidateManifestFull) -eq 'manifest.json' -and [string]::Equals($activeParent, $manifestParent, [StringComparison]::OrdinalIgnoreCase) -and [string]::Equals($candidateParent, $candidateManifestParent, [StringComparison]::OrdinalIgnoreCase) -and [System.IO.Path]::GetFileName($activeParent) -eq 'External-Libraries' -and $validStageName)
+    if (-not $sameVolume -or -not $validLayout) { return [pscustomobject]@{ State = 'Rejected'; Message = 'The runtime activation paths do not match the same-volume library staging layout.'; BackupPath = ''; BackupManifestPath = '' } }
+    try { if (-not [bool](& $ValidateCandidate $candidateFull)) { return [pscustomobject]@{ State = 'Rejected'; Message = 'The staged library candidate did not pass its verification.'; BackupPath = ''; BackupManifestPath = '' } } }
+    catch { return [pscustomobject]@{ State = 'Rejected'; Message = ('The staged library candidate could not be verified: ' + $_.Exception.Message); BackupPath = ''; BackupManifestPath = '' } }
 
     $transactionId = [guid]::NewGuid().ToString('N')
-    $backupPath = Join-Path $activeParent ('.FFmpeg-backup-' + $transactionId)
+    $backupPath = Join-Path $activeParent ('.' + [IO.Path]::GetFileName($activeFull) + '-backup-' + $transactionId)
     $backupManifestPath = $manifestFull + '.backup-' + $transactionId
     $oldRuntimeMoved = $false; $oldManifestMoved = $false; $newManifestMoved = $false; $newRuntimeMoved = $false
     $activationError = ''
@@ -70,7 +70,7 @@ function Invoke-ExternalRuntimeSwap {
         $newManifestMoved = $true
         Invoke-ExternalDirectoryMove -Source $candidateFull -Destination $activeFull
         $newRuntimeMoved = $true
-        if (-not [bool](& $ValidateActive $activeFull)) { throw 'The activated FFmpeg runtime failed its final verification.' }
+        if (-not [bool](& $ValidateActive $activeFull)) { throw 'The activated library runtime failed its final verification.' }
     } catch { $activationError = $_.Exception.Message }
 
     if ($activationError) {
@@ -78,7 +78,7 @@ function Invoke-ExternalRuntimeSwap {
         try { if ($newRuntimeMoved -and [System.IO.Directory]::Exists($activeFull)) { Invoke-ExternalDirectoryMove -Source $activeFull -Destination $candidateFull } } catch { $rollbackErrors += ('Could not quarantine the failed active runtime: ' + $_.Exception.Message) }
         try { if ($newManifestMoved -and [System.IO.File]::Exists($manifestFull) -and -not [System.IO.File]::Exists($candidateManifestFull)) { Invoke-ExternalFileMove -Source $manifestFull -Destination $candidateManifestFull } } catch { $rollbackErrors += ('Could not quarantine the candidate manifest: ' + $_.Exception.Message) }
         try { if ($oldManifestMoved -and [System.IO.File]::Exists($backupManifestPath) -and -not [System.IO.File]::Exists($manifestFull)) { Invoke-ExternalFileMove -Source $backupManifestPath -Destination $manifestFull } } catch { $rollbackErrors += ('Could not restore the previous dependency manifest: ' + $_.Exception.Message) }
-        try { if ($oldRuntimeMoved -and [System.IO.Directory]::Exists($backupPath) -and -not [System.IO.Directory]::Exists($activeFull)) { Invoke-ExternalDirectoryMove -Source $backupPath -Destination $activeFull } } catch { $rollbackErrors += ('Could not restore the previous FFmpeg runtime: ' + $_.Exception.Message) }
+        try { if ($oldRuntimeMoved -and [System.IO.Directory]::Exists($backupPath) -and -not [System.IO.Directory]::Exists($activeFull)) { Invoke-ExternalDirectoryMove -Source $backupPath -Destination $activeFull } } catch { $rollbackErrors += ('Could not restore the previous library runtime: ' + $_.Exception.Message) }
         if ($rollbackErrors.Count -gt 0) { return [pscustomobject]@{ State = 'RollbackFailed'; Message = ($activationError + ' ' + ($rollbackErrors -join ' ')); BackupPath = $backupPath; BackupManifestPath = $backupManifestPath } }
         return [pscustomobject]@{ State = 'Failed'; Message = ($activationError + ' The previous runtime and manifest were restored.'); BackupPath = ''; BackupManifestPath = '' }
     }
@@ -227,6 +227,7 @@ function Get-ExternalLibraryUpdateStatus {
     }
     $LatestVersion = $LatestVersion.Trim()
     if ($LatestVersion.StartsWith('v', [StringComparison]::OrdinalIgnoreCase)) { $LatestVersion = $LatestVersion.Substring(1) }
+    if ($Id -eq 'ffmpeg' -and $LatestVersion -match '^\d+\.\d+$') { $LatestVersion += '.0' }
     $upstreamState = 'Unknown'; $packageState = 'Unknown'
     if ($upstreamError) { $upstreamMessage = $upstreamError }
     elseif (-not (Test-SemVer $LatestVersion)) { $upstreamMessage = 'The official upstream metadata did not contain a valid Semantic Version.' }
@@ -467,7 +468,11 @@ function New-FFmpegUpdatedManifest {
     $definition = @($manifest.Libraries | Where-Object { [string]$_.Id -eq 'ffmpeg' }) | Select-Object -First 1
     if (-not $definition) { throw 'The canonical dependency manifest does not contain FFmpeg.' }
     $definition.CurrentVersion = $PackageVersion; $definition.PackageVersion = $PackageVersion; $definition.PackageArchiveSha256 = $ArchiveHash.ToUpperInvariant()
+    $definition.SourceUri = 'https://github.com/GyanD/codexffmpeg/releases/tag/' + $PackageVersion
+    $definition.UpstreamSourceRevision = 'n' + $PackageVersion
+    $definition.UpstreamSourceUri = 'https://github.com/FFmpeg/FFmpeg/tree/' + $definition.UpstreamSourceRevision
     $definition.AcquisitionDate = Get-Date -Format 'yyyy-MM-dd'; $definition.LastVerified = Get-Date -Format 'yyyy-MM-dd'; $definition.Files = @($Files)
+    Reset-RuntimeEvidence $definition
     $json = $manifest | ConvertTo-Json -Depth 30
     [System.IO.File]::WriteAllText($CandidateManifestPath, ($json + "`r`n"), (New-Object System.Text.UTF8Encoding($false)))
 }
@@ -477,13 +482,17 @@ function Update-BundledFFmpeg {
     param([Parameter(Mandatory)][string]$PackageVersion, [bool]$Confirmed = $false, [scriptblock]$OnTick)
     if (-not $Confirmed) { return [pscustomobject]@{ State = 'Declined'; Message = 'No runtime files were downloaded or changed.'; Version = '' } }
     if (-not (Test-IsWindows)) { return [pscustomobject]@{ State = 'Unavailable'; Message = 'Bundled FFmpeg updates are supported only on Windows.'; Version = '' } }
+    $lock = $null
     try {
+        $lock = Enter-UpdateLock
         $library = Get-ExternalLibraryDefinition -Id 'ffmpeg'
         if (-not (Test-SemVer $PackageVersion) -or $PackageVersion -match '-') { throw 'The requested FFmpeg package version is not a stable Semantic Version.' }
         if ((Compare-SemVerPrecedence -Left $PackageVersion -Right ([string]$library.PackageVersion)) -le 0) { return [pscustomobject]@{ State = 'NotNewer'; Message = 'The requested WinGet package is not newer than the bundled runtime.'; Version = $PackageVersion } }
+        if ($PackageVersion -ne (Get-NextPatchVersion $library.CurrentVersion)) { throw 'Only the next FFmpeg patch is eligible.' }
         $root = Get-AppRoot
         $externalRoot = Join-Path $root 'External-Libraries'; $activePath = Join-Path $externalRoot 'FFmpeg'; $manifestPath = Join-Path $externalRoot 'manifest.json'
         if (-not [System.IO.Directory]::Exists($activePath)) { return [pscustomobject]@{ State = 'Unavailable'; Message = 'This edition has no bundled FFmpeg directory to update; the system FFmpeg was not changed.'; Version = '' } }
+        Assert-ManagedRuntime $activePath $library
         $installerMetadata = $null
         if ($script:ExternalLibraryHooks.PackageMetadata) { $installerMetadata = & $script:ExternalLibraryHooks.PackageMetadata $PackageVersion }
         else { $installerMetadata = Get-FFmpegWingetInstallerMetadata -PackageVersion $PackageVersion }
@@ -524,6 +533,7 @@ function Update-BundledFFmpeg {
         }
         return $result
     } catch { return [pscustomobject]@{ State = 'Failed'; Message = ('The bundled FFmpeg update was not applied: ' + $_.Exception.Message); Version = $PackageVersion } }
+    finally { if ($lock) { $lock.ReleaseMutex(); $lock.Dispose() } }
 }
 
 function Get-BundledAssimpPath {
@@ -534,4 +544,181 @@ function Get-BundledAssimpPath {
     return ''
 }
 
-Export-ModuleMember -Function Set-ExternalLibraryHooks, Invoke-ExternalRuntimeSwap, Update-BundledFFmpeg, Get-VerifiedFFmpegRuntimeForPackaging, ConvertFrom-FFmpegWingetInstallerManifest, Resolve-FFmpegInstallerArchivePath, Get-ExternalLibraryManifest, Get-ExternalLibraryDefinition, Compare-SemVerPrecedence, Compare-ExternalPackageVersion, Get-ExternalPackageMetadataVersion, Get-ExternalLibraryUpdateStatus, Get-ExternalLibraryUpdateStatuses, Get-BundledAssimpPath
+function Assert-ManagedRuntime {
+    # Refuse to discard files added by the user or follow junctions during backup cleanup.
+    param([string]$Directory, $Definition)
+    $allowed = @($Definition.Files | ForEach-Object { [string]$_.Path })
+    if ($Definition.Id -eq 'ffmpeg') {
+        $allowed += @($Definition.LicenseFiles) + @($Definition.SourceFile,'FFmpeg/VERSION')
+    } else {
+        $allowed += @($Definition.RuntimePackages | ForEach-Object { [string]$_.LicenseFile })
+    }
+    $folders = [Collections.Generic.Stack[string]]::new()
+    $folders.Push($Directory)
+    $parent = [IO.Path]::GetDirectoryName($Directory)
+    while ($folders.Count) {
+        $folder = $folders.Pop()
+        if ([IO.File]::GetAttributes($folder) -band [IO.FileAttributes]::ReparsePoint) { throw 'Linked runtime directories cannot be replaced.' }
+        foreach ($child in Get-ChildItem -LiteralPath $folder -Force -ErrorAction Stop) {
+            if ($child.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Linked runtime entries cannot be replaced.' }
+            if ($child.PSIsContainer) { $folders.Push($child.FullName); continue }
+            $relative = $child.FullName.Substring($parent.Length + 1).Replace('\','/')
+            if ($relative -notin $allowed) { throw ('Unmanaged runtime file. Move it before updating: ' + $relative) }
+        }
+    }
+}
+
+function Reset-RuntimeEvidence {
+    param($Definition)
+    foreach ($field in @('WindowsSupport','Windows7Support','Windows8Support','Windows81Support','Windows10Support','Windows11Support')) {
+        $Definition.$field.Status = 'UNVERIFIED'
+        $Definition.$field.Verified = 'New package. Prior release platform results do not carry over.'
+    }
+    $Definition.WindowsSupport.Status = 'PASS'
+    $Definition.WindowsSupport.Verified = 'Local runtime checks on ' + [Environment]::OSVersion.VersionString
+}
+
+function Enter-UpdateLock {
+    $root = [IO.Path]::GetFullPath((Get-AppRoot)).TrimEnd([char[]]'\/').ToUpperInvariant()
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { $scope = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($root))) }
+    finally { $sha.Dispose() }
+    $mutex = [Threading.Mutex]::new($false, ('Local\FFmpegUserManager-' + $scope))
+    try { $held = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $held = $true }
+    if (-not $held) { $mutex.Dispose(); throw 'Another bundled update is running.' }
+    return $mutex
+}
+
+function Get-NextPatchVersion {
+    param([string]$Version)
+    if ($Version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') { throw 'A stable three-part version is required.' }
+    return ('{0}.{1}.{2}' -f $Matches[1], $Matches[2], ([bigint]::Parse($Matches[3]) + 1))
+}
+
+function Invoke-LibraryTool {
+    param([string]$Tool, [string[]]$Tokens)
+    $run = Invoke-ExternalCapture -FilePath $Tool -Arguments $Tokens -TimeoutSec 120
+    if (-not $run.Started -or $run.TimedOut -or $run.ExitCode -ne 0) {
+        throw ("Tool failed: " + [IO.Path]::GetFileName($Tool) + ' ' + $run.Error + ' ' + $run.StdErr)
+    }
+    return $run.StdOut.Trim()
+}
+
+function Get-AssimpPackage {
+    # Use a private signed sync database. Never refresh or install into the user's MSYS2 environment.
+    param([string]$Stage, [string]$PackageVersion)
+    $bin = if ($env:MSYS2_ROOT) { Join-Path $env:MSYS2_ROOT 'usr/bin' } else { Join-Path $env:SystemDrive 'msys64/usr/bin' }
+    $pacman = Join-Path $bin 'pacman.exe'
+    if (-not (Test-Path -LiteralPath $pacman -PathType Leaf)) { throw 'MSYS2 is required. Set MSYS2_ROOT to your trusted MSYS2 installation.' }
+    $posix = Invoke-LibraryTool (Join-Path $bin 'cygpath.exe') @('-u', $Stage)
+    $cfg = Join-Path $Stage 'pacman.conf'
+    [IO.File]::WriteAllLines($cfg, [string[]]@('[options]', 'Architecture = x86_64', 'SigLevel = Required TrustedOnly', '[clang64]', 'Server = https://repo.msys2.org/mingw/clang64/'))
+    $common = @('--config', "$posix/pacman.conf", '--dbpath', $posix, '--cachedir', $posix, '--logfile', "$posix/pacman.log", '--noconfirm')
+    $pkg = 'clang64/mingw-w64-clang-x86_64-assimp'
+    $null = Invoke-LibraryTool $pacman ($common + @('-Sy'))
+    $pin = Invoke-LibraryTool $pacman ($common + @('-Spdd', '--print-format', '%v %h', $pkg))
+    if ($pin -notmatch ('^' + [regex]::Escape($PackageVersion) + ' ([a-fA-F0-9]{64})$')) { throw 'The signed Clang64 repository does not offer this exact patch. No other version will be substituted.' }
+    $digest = $Matches[1]
+    # Match the signed database before download and check the archive again after signature verification.
+    $metadata = Invoke-LibraryTool $pacman ($common + @('-Si', $pkg))
+    $dependencyLine = ($metadata -split '\r?\n') -match 'mingw-w64-clang-x86_64-cc-libs'
+    if ($metadata -notmatch '(?m):\s+(?:spdx:)?BSD-3-Clause\s*$' -or ($dependencyLine -join ' ') -notmatch ':\s+mingw-w64-clang-x86_64-cc-libs\s+mingw-w64-clang-x86_64-minizip\s+mingw-w64-clang-x86_64-zlib\s*$') {
+        throw 'The signed package license or dependency list needs review.'
+    }
+    $null = Invoke-LibraryTool $pacman ($common + @('-Swdd', $pkg))
+    $archive = Join-Path $Stage ('mingw-w64-clang-x86_64-assimp-' + $PackageVersion + '-any.pkg.tar.zst')
+    if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $digest) { throw 'Assimp archive checksum mismatch.' }
+    $tar = Join-Path $bin 'bsdtar.exe'
+    $file = "$posix/" + [IO.Path]::GetFileName($archive)
+    $info = Invoke-LibraryTool $tar @('-xOf', $file, '.PKGINFO')
+    $deps = @($info -split '\r?\n' | Where-Object { $_ -match '^depend = ' } | Sort-Object)
+    $expected = @('cc-libs','minizip','zlib') | ForEach-Object { 'depend = mingw-w64-clang-x86_64-' + $_ }
+    if ($info -notmatch ('(?m)^pkgver = ' + [regex]::Escape($PackageVersion) + '\r?$') -or $info -notmatch '(?m)^pkgname = mingw-w64-clang-x86_64-assimp\r?$') { throw 'Wrong package identity.' }
+    if (($deps -join '|') -ne ($expected -join '|') -or ((($info -split '\r?\n') -match '^license = ') -join ',') -notmatch '^license = (spdx:)?BSD-3-Clause$') { throw 'The package dependencies or license changed. A new review is required.' }
+    $members = @('clang64/bin/assimp.exe','clang64/bin/libassimp-6.dll','clang64/share/licenses/assimp/LICENSE')
+    $listing = (Invoke-LibraryTool $tar (@('-tvf',$file) + $members)) -split '\r?\n'
+    if ($listing.Count -ne 3 -or @($listing -notmatch '^-').Count) { throw 'Unexpected Assimp archive layout.' }
+    $null = Invoke-LibraryTool $tar (@('-xf',$file,'-C',$posix) + $members)
+    return $digest.ToUpperInvariant()
+}
+
+function Test-AssimpRuntime {
+    param([string]$Directory, $Definition, [string]$Stage)
+    foreach ($record in $Definition.Files) {
+        $path = Join-Path $Directory ('bin/' + [IO.Path]::GetFileName($record.Path))
+        if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $record.Sha256) { throw 'Assimp file checksum mismatch.' }
+        if ((Get-ExecutableArchitecture -Path $path) -ne 'x64') { throw 'Expected x64 Windows binaries.' }
+    }
+    $exe = Join-Path $Directory 'bin/assimp.exe'
+    $reported = Invoke-LibraryTool $exe @('version')
+    if ($reported -notmatch ('Version\s+' + [regex]::Escape(([version]$Definition.CurrentVersion).ToString(2)) + '(?:\s|$)|Version\s+' + [regex]::Escape($Definition.CurrentVersion) + '(?:\s|$)')) { throw 'Assimp version mismatch.' }
+    $obj = Join-Path $Stage 'probe.obj'
+    $glb = Join-Path $Stage ([guid]::NewGuid().ToString('N') + '.glb')
+    [IO.File]::WriteAllLines($obj, [string[]]@('v 0 0 0','v 1 0 0','v 0 1 0','f 1 2 3'))
+    $null = Invoke-LibraryTool $exe @('export',$obj,$glb,'-fglb2')
+    $bytes = [IO.File]::ReadAllBytes($glb)
+    return ($bytes.Length -gt 20 -and [BitConverter]::ToUInt32($bytes,0) -eq 0x46546C67 -and [BitConverter]::ToUInt32($bytes,4) -eq 2 -and [BitConverter]::ToUInt32($bytes,8) -eq $bytes.Length)
+}
+
+function Update-BundledAssimp {
+    param([string]$PackageVersion, [bool]$Confirmed = $false)
+    if (-not $Confirmed) { return [pscustomobject]@{ State='Declined'; Message='No changes made.' } }
+    $stage = $null
+    $lock = $null
+    try {
+        $lock = Enter-UpdateLock
+        $manifest = Get-ExternalLibraryManifest
+        $entry = $manifest.Libraries | Where-Object { $_.Id -eq 'assimp' }
+        $next = Get-NextPatchVersion $entry.CurrentVersion
+        if ($PackageVersion -notmatch ('^' + [regex]::Escape($next) + '-[1-9][0-9]*$')) { throw 'Only the next Assimp patch is eligible.' }
+        $base = Join-Path (Get-AppRoot) 'External-Libraries'
+        $active = Join-Path $base 'Assimp'
+        if (-not (Test-Path -LiteralPath (Join-Path $active 'bin/assimp.exe'))) { throw 'No bundled Assimp installation.' }
+        Assert-ManagedRuntime $active $entry
+        $stage = Join-Path $base ('.stage-' + [guid]::NewGuid().ToString('N'))
+        $candidate = Join-Path $stage 'Assimp'
+        [void][IO.Directory]::CreateDirectory((Join-Path $candidate 'bin'))
+        $hash = Get-AssimpPackage $stage $PackageVersion
+        foreach ($record in $entry.Files) {
+            if ($record.Path -notmatch '^Assimp/bin/[\w+.-]+\.(exe|dll)$') { throw 'Unexpected Assimp inventory.' }
+            $from = Join-Path $base $record.Path
+            if ($record.Path -in @('Assimp/bin/assimp.exe','Assimp/bin/libassimp-6.dll')) {
+                $from = Join-Path $stage ('clang64/bin/' + [IO.Path]::GetFileName($record.Path))
+                $record.Sha256 = (Get-FileHash -LiteralPath $from -Algorithm SHA256).Hash
+            }
+            [IO.File]::Copy($from, (Join-Path $stage $record.Path))
+        }
+        foreach ($dependency in $entry.RuntimePackages) {
+            if ($dependency.LicenseFile -notmatch '^Assimp/licenses/[\w+.-]+/LICENSE(\.md)?$' -or $dependency.LicenseFile.Contains('..')) { throw 'Invalid license path.' }
+            $source = Join-Path $base $dependency.LicenseFile
+            if ($dependency.Name -eq 'Assimp') {
+                $source = Join-Path $stage 'clang64/share/licenses/assimp/LICENSE'
+                $dependency.Version = $PackageVersion
+                $dependency.ArchiveSha256 = $hash
+            }
+            $destination = Join-Path $stage $dependency.LicenseFile
+            [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($destination))
+            if (-not [IO.File]::ReadAllText($source).Trim()) { throw 'Empty license text.' }
+            [IO.File]::Copy($source,$destination)
+        }
+        $entry.CurrentVersion = $next
+        $entry.PackageVersion = $PackageVersion
+        $entry.PackageArchiveSha256 = $hash
+        $entry.SourceUri = 'https://github.com/assimp/assimp/releases/tag/v' + $next
+        $entry.LastVerified = Get-Date -Format 'yyyy-MM-dd'
+        $entry.AcquisitionDate = $entry.LastVerified
+        Reset-RuntimeEvidence $entry
+        $newManifest = Join-Path $stage 'manifest.json'
+        [IO.File]::WriteAllText($newManifest, ($manifest | ConvertTo-Json -Depth 30))
+        $verify = { param($directory) Test-AssimpRuntime $directory $entry $stage }
+        $result = Invoke-ExternalRuntimeSwap -ActivePath $active -CandidatePath $candidate -ActiveManifestPath (Join-Path $base 'manifest.json') -CandidateManifestPath $newManifest -ValidateCandidate $verify -ValidateActive $verify
+        if ($result.State -eq 'RollbackFailed') { $stage = $null }
+        return $result
+    } catch { return [pscustomobject]@{ State='Failed'; Message=$_.Exception.Message } }
+    finally {
+        if ($lock) { $lock.ReleaseMutex(); $lock.Dispose() }
+        if ($stage) { Remove-ExternalRuntimeDirectory -Path $stage }
+    }
+}
+
+Export-ModuleMember -Function Get-NextPatchVersion, Update-BundledAssimp, Set-ExternalLibraryHooks, Invoke-ExternalRuntimeSwap, Update-BundledFFmpeg, Get-VerifiedFFmpegRuntimeForPackaging, ConvertFrom-FFmpegWingetInstallerManifest, Resolve-FFmpegInstallerArchivePath, Get-ExternalLibraryManifest, Get-ExternalLibraryDefinition, Compare-SemVerPrecedence, Compare-ExternalPackageVersion, Get-ExternalPackageMetadataVersion, Get-ExternalLibraryUpdateStatus, Get-ExternalLibraryUpdateStatuses, Get-BundledAssimpPath
