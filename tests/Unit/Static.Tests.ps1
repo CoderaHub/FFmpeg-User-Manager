@@ -217,14 +217,14 @@ $licPath = Join-Path $root 'LICENSE'; $noticePath = Join-Path $root 'NOTICE'
 Assert-True 'LICENSE and NOTICE exist at the repository root' ((Test-Path -LiteralPath $licPath) -and (Test-Path -LiteralPath $noticePath))
 $sha = [System.Security.Cryptography.SHA256]::Create()
 $licHash = ([System.BitConverter]::ToString($sha.ComputeHash([System.IO.File]::ReadAllBytes($licPath))) -replace '-', '').ToLowerInvariant()
-Assert-Equal 'LICENSE is the unmodified standard Apache-2.0 text (SHA-256 of the text published at apache.org/licenses/LICENSE-2.0.txt)' 'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30' $licHash
+Assert-Equal 'LICENSE matches the approved MIT text and founder attribution' '61dd8f2d1dfec7bc5e161adb3d47549cea31862ac34d2d5b34df19d044fdeaeb' $licHash
 $noticeText = Get-Content -LiteralPath $noticePath -Raw
 Assert-True 'NOTICE carries product copyright and accurately states the Full/Lite third-party distribution policy' (($noticeText -match 'FFmpeg User Manager') -and ($noticeText -match 'Copyright 20\d\d \S+') -and ($noticeText -match 'Full Edition includes') -and ($noticeText -match 'Lite Edition excludes'))
 Assert-True 'third-party notice identifies GPL-3.0 FFmpeg, permissive Assimp dependencies and exact source details' ((Test-Path -LiteralPath (Join-Path $root 'THIRD-PARTY-NOTICES.md')) -and ((Get-Content -LiteralPath (Join-Path $root 'THIRD-PARTY-NOTICES.md') -Raw) -match 'GPL-3\.0') -and ((Get-Content -LiteralPath (Join-Path $root 'THIRD-PARTY-NOTICES.md') -Raw) -match 'BSD-3-Clause') -and ((Get-Content -LiteralPath (Join-Path $root 'THIRD-PARTY-NOTICES.md') -Raw) -match '946fcce07b'))
 $libraryManifest = Get-Content -LiteralPath (Join-Path $root 'External-Libraries/manifest.json') -Raw | ConvertFrom-Json
 $ffmpegManifest = @($libraryManifest.Libraries | Where-Object { $_.Id -eq 'ffmpeg' }) | Select-Object -First 1
 Assert-True 'FFmpeg manifest pins upstream source, required runtime build flags and reviewed known advisories' ($ffmpegManifest.UpstreamSourceRevision -eq '946fcce07b' -and @($ffmpegManifest.RequiredBuildFlags).Count -ge 4 -and @($ffmpegManifest.KnownAdvisories).Count -ge 5)
-Assert-True 'README has a License section naming Apache-2.0 and linking LICENSE and NOTICE' (($readme -match '(?m)^## License') -and ($readme -match 'Apache License 2\.0') -and ($readme -match '\]\(LICENSE\)') -and ($readme -match '\]\(NOTICE\)'))
+Assert-True 'README has a License section naming MIT and linking LICENSE and NOTICE' (($readme -match '(?m)^## License') -and ($readme -match 'MIT License') -and ($readme -match '\]\(LICENSE\)') -and ($readme -match '\]\(NOTICE\)'))
 Assert-True 'README no longer claims the repository has no license' ($readme -notmatch 'no license file')
 $trackedNow = Invoke-ExternalCapture -FilePath 'git' -Arguments @('-C', $root, 'ls-files') -TimeoutSec 30
 $allText = @(@($trackedNow.StdOut -split "`r?`n") | Where-Object { $_ -match '\.(md|ps1|psm1|bat|json)$' -and $_ -notmatch '^tests/|^AGENTS\.md$|^docs/Licensing\.md$' -and (Test-Path -LiteralPath (Join-Path $root $_)) } | ForEach-Object { [System.IO.File]::ReadAllText((Join-Path $root $_)) }) -join "`n"

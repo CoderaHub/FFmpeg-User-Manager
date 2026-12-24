@@ -6,3 +6,5 @@
 *.png binary
 LICENSE text eol=lf
 NOTICE text eol=lf
+
+/LICENSES/Apache-2.0.txt text eol=lf

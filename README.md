@@ -12,7 +12,7 @@ Convert, compress, upscale images, trim, merge, extract, resize, make GIFs, slid
 ![FFmpeg](https://img.shields.io/badge/requires-FFmpeg-007808?logo=ffmpeg&logoColor=white)
 ![Version](https://img.shields.io/badge/version-0.3.1-blue)
 ![Status](https://img.shields.io/badge/status-pre--release-orange)
-![License](https://img.shields.io/badge/license-Apache--2.0-blue)
+![License](https://img.shields.io/badge/license-MIT-blue)
 
 </div>
 
@@ -292,7 +292,7 @@ FFmpeg-User-Manager/
 |-- Start-FFmpegTUI.ps1         PowerShell entry point
 |-- VERSION                     single source of the application version
 |-- README.md  CHANGELOG.md  AGENTS.md
-|-- LICENSE  NOTICE             Apache-2.0 license text and attribution notice
+|-- LICENSE  NOTICE             MIT license text and attribution notice
 |-- THIRD-PARTY-NOTICES.md      separate runtime ownership and license inventory
 |-- External-Libraries/         canonical runtime manifest and Full-edition runtime/licensing inputs
 |-- config/defaults.json        application defaults (presets, winget package id)
@@ -333,7 +333,7 @@ The current **source-code version is v0.3.1** (see [`VERSION`](VERSION) and [CHA
 | [docs/Release-Notes-v0.2.0.md](docs/Release-Notes-v0.2.0.md) | Locally prepared v0.2.0 changes and verification |
 | [docs/Release-Notes-v0.3.0.md](docs/Release-Notes-v0.3.0.md) | Full/Lite runtime and release changes, compatibility and known limitations |
 | [docs/Release-Notes-v0.3.1.md](docs/Release-Notes-v0.3.1.md) | Windows Terminal launcher, resize and TUI input/result display fixes |
-| [docs/Licensing.md](docs/Licensing.md) | Why Apache-2.0, what it means, third-party components review |
+| [docs/Licensing.md](docs/Licensing.md) | MIT terms, what it means, third-party components review |
 | [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) | Third-party runtime licenses, attribution and sources |
 | [docs/images/README.md](docs/images/README.md) | How the screenshots were captured |
 | [CHANGELOG.md](CHANGELOG.md) | Version history |
@@ -356,8 +356,7 @@ The current **source-code version is v0.3.1** (see [`VERSION`](VERSION) and [CHA
 
 ## License
 
-FFmpeg User Manager is free and open source under the **[Apache License 2.0](LICENSE)**. You may use, change and redistribute it, including commercially, as long as you keep the
-copyright notice, the license and the [`NOTICE`](NOTICE) file and mark files you changed. The software is provided "as is", without warranty. Copyright 2026 Abdulrahman3M.
+FFmpeg User Manager is available under the [MIT License](LICENSE). Include the copyright and permission notices in copies or substantial portions. See [NOTICE](NOTICE) for attribution and third-party terms.
 
 The Full Edition redistributes the manifest-pinned Gyan FFmpeg build under GPL-3.0, with its upstream license and build/source metadata; Lite excludes the binaries. Assimp and its runtime dependencies also keep their original licenses. See [docs/Licensing.md](docs/Licensing.md) and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
